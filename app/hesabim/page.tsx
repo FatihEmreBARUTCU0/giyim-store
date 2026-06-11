@@ -1,62 +1,16 @@
 "use client";
 
-import { Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Footer from "@/components/Footer";
 import Navbar from "@/components/Navbar";
+import PasswordInput from "@/components/PasswordInput";
 import { useAuth } from "@/lib/AuthContext";
 import { authHeaders, getAccessToken } from "@/lib/api-auth";
 import { createSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { translateAuthError, validatePassword } from "@/lib/auth-utils";
 import type { SavedAddress } from "@/types/store";
-
-function PasswordInput({
-  id,
-  label,
-  value,
-  onChange,
-  autoComplete,
-}: {
-  id: string;
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  autoComplete?: string;
-}) {
-  const [visible, setVisible] = useState(false);
-
-  return (
-    <div>
-      <label htmlFor={id} className="text-xs text-neutral-500">
-        {label}
-      </label>
-      <div className="relative mt-1">
-        <input
-          id={id}
-          type={visible ? "text" : "password"}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          autoComplete={autoComplete}
-          className="w-full border border-neutral-300 px-4 py-3 pr-11 text-sm outline-none focus:border-black"
-        />
-        <button
-          type="button"
-          onClick={() => setVisible((prev) => !prev)}
-          className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 transition-colors hover:text-black"
-          aria-label={visible ? "Şifreyi gizle" : "Şifreyi göster"}
-        >
-          {visible ? (
-            <EyeOff className="h-4 w-4" aria-hidden="true" />
-          ) : (
-            <Eye className="h-4 w-4" aria-hidden="true" />
-          )}
-        </button>
-      </div>
-    </div>
-  );
-}
 
 type Tab = "profil" | "adresler" | "sifre";
 

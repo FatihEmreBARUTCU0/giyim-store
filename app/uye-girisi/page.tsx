@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useMemo, useState } from "react";
 import AuthHeader from "@/components/AuthHeader";
+import PasswordInput from "@/components/PasswordInput";
 
 import { authHeaders, getAccessToken } from "@/lib/api-auth";
 
@@ -297,33 +298,14 @@ function UyeGirisiForm() {
 
 
 
-          <div>
-
-            <label htmlFor="login-password" className="text-xs text-neutral-500">
-
-              Şifre
-
-            </label>
-
-            <input
-
-              id="login-password"
-
-              type="password"
-
-              value={password}
-
-              onChange={(e) => setPassword(e.target.value)}
-
-              required
-
-              autoComplete="current-password"
-
-              className="mt-1 w-full border border-neutral-300 px-4 py-3 text-sm outline-none focus:border-black"
-
-            />
-
-          </div>
+          <PasswordInput
+            id="login-password"
+            label="Şifre"
+            value={password}
+            onChange={setPassword}
+            required
+            autoComplete="current-password"
+          />
 
 
 

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import AuthHeader from "@/components/AuthHeader";
+import PasswordInput from "@/components/PasswordInput";
 import { validateEmail, validatePassword } from "@/lib/auth-utils";
 
 type SuccessState =
@@ -216,38 +217,24 @@ export default function KayitPage() {
             />
           </div>
 
-          <div>
-            <label htmlFor="password" className="text-xs text-neutral-500">
-              Şifre
-            </label>
-            <input
-              id="password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              autoComplete="new-password"
-              className="mt-1 w-full border border-neutral-300 px-4 py-3 text-sm outline-none focus:border-black"
-            />
-            <p className="mt-1 text-xs text-neutral-400">
-              En az 8 karakter, 1 büyük harf, 1 rakam
-            </p>
-          </div>
+          <PasswordInput
+            id="password"
+            label="Şifre"
+            value={password}
+            onChange={setPassword}
+            required
+            autoComplete="new-password"
+            hint="En az 8 karakter, 1 büyük harf, 1 rakam"
+          />
 
-          <div>
-            <label htmlFor="passwordConfirm" className="text-xs text-neutral-500">
-              Şifre Tekrar
-            </label>
-            <input
-              id="passwordConfirm"
-              type="password"
-              value={passwordConfirm}
-              onChange={(e) => setPasswordConfirm(e.target.value)}
-              required
-              autoComplete="new-password"
-              className="mt-1 w-full border border-neutral-300 px-4 py-3 text-sm outline-none focus:border-black"
-            />
-          </div>
+          <PasswordInput
+            id="passwordConfirm"
+            label="Şifre Tekrar"
+            value={passwordConfirm}
+            onChange={setPasswordConfirm}
+            required
+            autoComplete="new-password"
+          />
 
           {error && (
             <p className="border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
