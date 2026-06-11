@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import type Stripe from "stripe";
 import { withCheckoutLock } from "@/app/api/_lib/checkout-lock";
-import { fulfillPaidOrder } from "@/app/api/_lib/order-fulfillment";
+import {
+  fulfillPaidOrder,
+  hasPlaceholderCustomerData,
+  isOrderWithinWebhookGracePeriod,
+} from "@/app/api/_lib/order-fulfillment";
+import { createAdminClient } from "@/app/api/_lib/supabase-admin";
 import { createStripeClient } from "@/app/api/_lib/stripe";
 import { getStripeWebhookSecret } from "@/lib/env";
 
@@ -61,6 +66,41 @@ export async function POST(request: Request) {
         paymentIntentId: paymentIntent.id,
       });
       return NextResponse.json({ received: true });
+    }
+
+    try {
+      const supabase = createAdminClient();
+      const { data: orderRow } = await supabase
+        .from("orders")
+        .select("created_at, status, customer_email, customer_name, address")
+        .eq("id", orderId)
+        .maybeSingle();
+
+      if (
+        orderRow?.status === "awaiting_payment" &&
+        isOrderWithinWebhookGracePeriod(orderRow.created_at)
+      ) {
+        console.info(
+          "[webhook/stripe] API tamamlaması bekleniyor, Stripe yeniden deneyecek:",
+          { orderId, paymentIntentId: paymentIntent.id },
+        );
+        return NextResponse.json(
+          { error: "Sipariş tamamlaması ertelendi." },
+          { status: 503 },
+        );
+      }
+
+      if (
+        orderRow?.status === "paid" &&
+        !hasPlaceholderCustomerData(orderRow)
+      ) {
+        console.info("[webhook/stripe] Sipariş zaten tamamlanmış, atlanıyor:", {
+          orderId,
+        });
+        return NextResponse.json({ received: true });
+      }
+    } catch (deferError) {
+      console.error("[webhook/stripe] Sipariş durumu okunamadı:", deferError);
     }
 
     try {

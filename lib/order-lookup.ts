@@ -1,3 +1,5 @@
+export const PLACEHOLDER_CHECKOUT_EMAIL = "beklemede@checkout.local";
+
 export function formatShortOrderId(id: string): string {
   return id.replace(/-/g, "").slice(0, 8).toUpperCase();
 }

@@ -7,7 +7,10 @@ import {
   CONFIRMED_ORDER_STATUSES,
   formatOrderStatus,
 } from "@/lib/order-status";
-import { formatShortOrderId } from "@/lib/order-lookup";
+import {
+  PLACEHOLDER_CHECKOUT_EMAIL,
+  formatShortOrderId,
+} from "@/lib/order-lookup";
 import { formatPrice } from "@/lib/pricing";
 
 export default async function OrderConfirmationPage({
@@ -149,7 +152,9 @@ export default async function OrderConfirmationPage({
             <OrderTrackForm
               defaultOrderNumber={formatShortOrderId(order.id)}
               defaultEmail={
-                order.customer_email !== "beklemede@checkout.local"
+                order.customer_email &&
+                order.customer_email !== PLACEHOLDER_CHECKOUT_EMAIL &&
+                /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(order.customer_email)
                   ? order.customer_email
                   : ""
               }

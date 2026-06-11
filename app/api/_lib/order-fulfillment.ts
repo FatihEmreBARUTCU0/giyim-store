@@ -14,6 +14,7 @@ import {
 import { createStripeClient } from "@/app/api/_lib/stripe";
 import { recordCouponUsage } from "@/lib/coupon-usage";
 import { sendOrderEmails } from "@/lib/email";
+import { PLACEHOLDER_CHECKOUT_EMAIL } from "@/lib/order-lookup";
 
 export type CustomerInput = {
   fullName: string;
@@ -25,7 +26,7 @@ export type CustomerInput = {
   postalCode: string;
 };
 
-const PLACEHOLDER_CHECKOUT_EMAIL = "beklemede@checkout.local";
+const WEBHOOK_GRACE_MS = 2 * 60 * 1000;
 
 export type FulfillOrderParams = {
   orderId: string;
@@ -101,6 +102,41 @@ export function buildCustomerFromPaymentIntent(
   };
 }
 
+export function hasPlaceholderCustomerData(order: {
+  customer_email?: string | null;
+  customer_name?: string | null;
+  address?: string | null;
+}): boolean {
+  const email = order.customer_email?.trim() ?? "";
+  if (!email || email === PLACEHOLDER_CHECKOUT_EMAIL) {
+    return true;
+  }
+
+  const name = order.customer_name?.trim() ?? "";
+  if (name === "Ödeme Bekleniyor" || name === "Müşteri") {
+    try {
+      const addr = JSON.parse(order.address ?? "{}") as {
+        streetAddress?: string;
+      };
+      if (
+        !addr.streetAddress?.trim() ||
+        addr.streetAddress.includes("formdan iletilmedi")
+      ) {
+        return true;
+      }
+    } catch {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+export function isOrderWithinWebhookGracePeriod(createdAt: string): boolean {
+  const ageMs = Date.now() - new Date(createdAt).getTime();
+  return ageMs < WEBHOOK_GRACE_MS;
+}
+
 function isAccessTokenValid(
   orderAccessToken: string | null,
   providedToken: string | undefined,
@@ -173,6 +209,94 @@ export async function verifyOrderAccessForApi(
     });
     return { error: "Sipariş doğrulanamadı.", status: 500 };
   }
+}
+
+async function patchPaidOrderCustomerDetails(
+  supabase: ReturnType<typeof createAdminClient>,
+  order: {
+    id: string;
+    access_token: string | null;
+    total_amount: number | string;
+    discount_amount?: number | string | null;
+    coupon_code?: string | null;
+  },
+  params: FulfillOrderParams,
+  paymentIntent: Stripe.PaymentIntent,
+): Promise<FulfillOrderResult> {
+  const customer = params.customer;
+  const address = JSON.stringify({
+    phone: customer.phone.trim(),
+    city: customer.city.trim(),
+    district: customer.district.trim(),
+    streetAddress: customer.streetAddress.trim(),
+    postalCode: customer.postalCode.trim(),
+    payment_intent_id: paymentIntent.id,
+    fulfilled_via: "api",
+  });
+
+  const { data: updatedOrder, error: updateError } = await supabase
+    .from("orders")
+    .update({
+      customer_email: customer.email.trim(),
+      customer_name: customer.fullName.trim(),
+      address,
+      payment_intent_id: paymentIntent.id,
+      ...(params.authenticatedUserId
+        ? { user_id: params.authenticatedUserId }
+        : {}),
+    })
+    .eq("id", params.orderId)
+    .eq("status", "paid")
+    .select("id, access_token")
+    .maybeSingle();
+
+  if (updateError || !updatedOrder) {
+    console.error("[order-fulfillment] Müşteri bilgileri güncellenemedi:", {
+      orderId: params.orderId,
+      updateError: updateError?.message,
+    });
+    return { error: "Sipariş güncellenemedi.", status: 500 };
+  }
+
+  const storedItems = await loadStoredOrderItems(params.orderId);
+  if (storedItems.data) {
+    const subtotal = storedItems.data.reduce(
+      (sum, item) => sum + item.unit_price * item.quantity,
+      0,
+    );
+    const discount = Number(order.discount_amount ?? 0);
+    const shipping = Number(order.total_amount) - subtotal + discount;
+
+    void sendOrderEmails({
+      orderId: updatedOrder.id,
+      customerName: customer.fullName.trim(),
+      customerEmail: customer.email.trim(),
+      customerPhone: customer.phone.trim(),
+      city: customer.city.trim(),
+      district: customer.district.trim(),
+      streetAddress: customer.streetAddress.trim(),
+      postalCode: customer.postalCode.trim(),
+      items: storedItems.data.map((item) => ({
+        name: item.size ? `${item.name} (${item.size})` : item.name,
+        quantity: item.quantity,
+        unit_price: item.unit_price,
+      })),
+      subtotal,
+      shipping: Math.max(0, shipping),
+      totalAmount: Number(order.total_amount),
+    }).catch((err: unknown) => {
+      console.error("[order-fulfillment] Mail gönderilemedi:", err);
+    });
+  }
+
+  if (order.coupon_code && params.authenticatedUserId) {
+    await recordCouponUsage(params.authenticatedUserId, order.coupon_code);
+  }
+
+  return {
+    orderId: updatedOrder.id,
+    accessToken: updatedOrder.access_token as string,
+  };
 }
 
 export async function fulfillPaidOrder(
@@ -258,6 +382,19 @@ export async function fulfillPaidOrder(
         error: "Sipariş doğrulanamadı.",
         status: 403,
       };
+    }
+
+    if (
+      params.source === "api" &&
+      hasPlaceholderCustomerData(order) &&
+      !validateCustomer(params.customer)
+    ) {
+      return await patchPaidOrderCustomerDetails(
+        supabase,
+        order,
+        params,
+        paymentIntent,
+      );
     }
 
     return {
